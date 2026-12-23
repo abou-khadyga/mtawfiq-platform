@@ -410,9 +410,9 @@ function viewUsers() {
     '<input id="u-code" placeholder="كود الدخول (مثال: AHMED)" style="margin-top:8px">' +
     '<input id="u-pin" placeholder="رقم سري مبدئي" inputmode="numeric" style="margin-top:8px">' +
     '<div class="s" style="margin-top:10px">الصلاحيات (اللي المساعد يقدر يعمله):</div>' +
-    '<label class="row" style="justify-content:flex-start;gap:8px;margin-top:6px"><input type="checkbox" class="u-perm" value="students" style="width:auto;flex:0 0 auto"> الطلبة (إضافة وتعديل طالب ومجموعة)</label>' +
-    '<label class="row" style="justify-content:flex-start;gap:8px;margin-top:4px"><input type="checkbox" class="u-perm" value="attendance" checked style="width:auto;flex:0 0 auto"> الغياب</label>' +
-    '<label class="row" style="justify-content:flex-start;gap:8px;margin-top:4px"><input type="checkbox" class="u-perm" value="scores" style="width:auto;flex:0 0 auto"> الدرجات</label>' +
+    '<label style="display:flex;flex-direction:row;align-items:center;gap:10px;margin-top:8px;font-size:14px;color:var(--text)"><input type="checkbox" class="u-perm" value="students" style="width:auto;flex:0 0 auto;margin:0"><span style="flex:1 1 auto">الطلبة (إضافة وتعديل طالب ومجموعة)</span></label>' +
+    '<label style="display:flex;flex-direction:row;align-items:center;gap:10px;margin-top:6px;font-size:14px;color:var(--text)"><input type="checkbox" class="u-perm" value="attendance" checked style="width:auto;flex:0 0 auto;margin:0"><span style="flex:1 1 auto">الغياب</span></label>' +
+    '<label style="display:flex;flex-direction:row;align-items:center;gap:10px;margin-top:6px;font-size:14px;color:var(--text)"><input type="checkbox" class="u-perm" value="scores" style="width:auto;flex:0 0 auto;margin:0"><span style="flex:1 1 auto">الدرجات</span></label>' +
     '<button class="btn ghost" id="btn-add-user">إضافة المساعد</button></div>';
   ((S.data && S.data.users) || []).forEach((u) => {
     h += '<div class="item"><div class="row between"><div><div class="t">' + u.name +
