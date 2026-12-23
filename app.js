@@ -539,14 +539,14 @@ function renderCard(c, st) {
   h += '<div class="card"><div class="row between"><span>المستوى</span><span class="pill ' +
        (c.level === 'ممتاز' || c.level === 'جيد جدًا' ? 'ok' : c.level === 'يحتاج متابعة' ? 'bad' : 'warn') + '">' +
        c.level + '</span></div>' +
-       '<div class="row between" style="margin-top:10px"><span>حضور / غياب</span><span>' +
-       c.attendance.present + ' / ' + c.attendance.absent + '</span></div></div>';
+       '<div class="row between" style="margin-top:10px"><span>الحضور والغياب</span><span>' +
+       'حضر ' + c.attendance.present + ' · غاب ' + c.attendance.absent + '</span></div></div>';
 
   h += '<div class="card"><div class="t" style="font-weight:700;margin-bottom:8px">الدرجات</div>';
   if (!c.scores.length) h += '<div class="empty">مفيش درجات لسه</div>';
   c.scores.forEach((s) => {
     h += '<div class="row between" style="padding:7px 0;border-bottom:1px dashed var(--line)">' +
-      '<span>' + s.title + '</span><span>' + s.score + ' / ' + s.max + '</span></div>';
+      '<span>' + s.title + '</span><span>' + s.score + ' من ' + s.max + '</span></div>';
   });
   h += '</div>';
 
