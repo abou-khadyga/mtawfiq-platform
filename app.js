@@ -1,6 +1,6 @@
 /* منصة محمد توفيق — واجهة المدرس وولي الأمر (PWA أوفلاين) */
 
-const API = 'https://script.google.com/macros/s/AKfycbwwQp5cLSV4KxhHKUu95F5MCMoPzuLrmUyEChj1-YHwkOJ_G-U9ENpreNOK76F8EPIa/exec';
+const API = 'https://script.google.com/macros/s/AKfycby7-O3_TAvID_0zAapv2ST4fWvd09xNXv88mJ3zZc1sme8mSa4S5pE8GSKKTEbt3V9c/exec';
 
 const S = {
   token: localStorage.getItem('tp_token') || '',
@@ -175,6 +175,74 @@ function groupName(code) {
   return g ? g.name : '';
 }
 function studentsOf(code) { return students().filter((s) => String(s.group) === String(code)); }
+
+/* ---------- واتساب: صيغة دولية + رسالة النتيجة ---------- */
+
+function intlPhone(v) {
+  let d = String(v || '').replace(/[^0-9]/g, '');
+  if (!d) return '';
+  if (d.indexOf('00') === 0) d = d.slice(2);
+  if (d.indexOf('20') === 0) return d;
+  if (d.length === 11 && d.charAt(0) === '0') return '20' + d.slice(1);
+  if (d.length === 10 && d.charAt(0) === '1') return '20' + d;
+  return d;
+}
+
+function studentSummary(s) {
+  const att = ((S.data && S.data.attendance) || []).filter((a) => String(a.student) === String(s.code));
+  const present = att.filter((a) => a.status === 'حاضر' || a.status === 'متأخر').length;
+  const absent = att.filter((a) => a.status === 'غايب').length;
+  const pct = att.length ? Math.round((present / att.length) * 100) : 0;
+  const exams = (S.data && S.data.exams) || [];
+  const rows = ((S.data && S.data.scores) || [])
+    .filter((x) => String(x.student) === String(s.code))
+    .map((x) => {
+      const e = exams.filter((y) => String(y.code) === String(x.exam))[0] || {};
+      return { title: e.title || '', score: Number(x.score || 0), max: Number(e.max || 0), date: e.date || '' };
+    })
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    .slice(0, 3);
+  const pcts = rows.filter((r) => r.max > 0).map((r) => (r.score / r.max) * 100);
+  const avg = pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : 0;
+  const cfg = (S.data && S.data.settings) || {};
+  let level = '';
+  if (pcts.length) {
+    if (avg >= Number(cfg['حد الممتاز'] || 85)) level = 'ممتاز';
+    else if (avg >= Number(cfg['حد جيد جدا'] || 75)) level = 'جيد جدًا';
+    else if (avg >= Number(cfg['حد جيد'] || 60)) level = 'جيد';
+    else level = 'يحتاج متابعة';
+  }
+  return { present: present, absent: absent, pct: pct, rows: rows, avg: avg, level: level };
+}
+
+function resultMessage(s) {
+  const sum = studentSummary(s);
+  const cfg = (S.data && S.data.settings) || {};
+  const teacher = cfg['اسم المدرس'] || '';
+  const platform = cfg['اسم المنصة'] || '';
+  const out = [];
+  out.push((platform || teacher) ? ((platform ? platform + ' — ' : '') + 'متابعة ' + s.name) : 'متابعة ' + s.name);
+  if (s.parent) out.push('أهلاً أستاذ ' + s.parent + '،');
+  out.push('الطالب: ' + s.name + ' — كود ' + s.code);
+  if (s.group) out.push('المجموعة: ' + groupName(s.group));
+  if (sum.present + sum.absent) out.push('الحضور: ' + sum.pct + '% (حضر ' + sum.present + ' · غاب ' + sum.absent + ')');
+  if (sum.rows.length) {
+    out.push('آخر الدرجات:');
+    sum.rows.forEach((r) => out.push('- ' + r.title + ': ' + r.score + ' من ' + r.max));
+    out.push('المتوسط: ' + sum.avg + '%' + (sum.level ? ' — ' + sum.level : ''));
+  }
+  out.push('');
+  out.push('صفحة المتابعة: ' + location.origin + location.pathname);
+  out.push('كود الطالب: ' + s.code);
+  if (teacher) out.push(teacher);
+  return out.join('\n');
+}
+
+function waLink(s) {
+  const phone = intlPhone(s.phone);
+  const txt = encodeURIComponent(resultMessage(s));
+  return phone ? 'https://wa.me/' + phone + '?text=' + txt : 'https://wa.me/?text=' + txt;
+}
 function today() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
@@ -183,9 +251,12 @@ function today() {
 function can(what) {
   if (!S.user) return false;
   if (S.user.role === 'أدمن') return true;
-  const p = S.user.perms || '';
-  if (p === 'الاتنين') return true;
-  return p === what;
+  if (Array.isArray(S.user.permsList)) return S.user.permsList.indexOf(what) >= 0;
+  const raw = String(S.user.perms || '').trim();
+  if (!raw) return false;
+  if (raw === 'الاتنين') return what === 'attendance' || what === 'scores';
+  const map = { 'غياب': 'attendance', 'درجات': 'scores', 'طلبة': 'students', 'الطلبة': 'students' };
+  return raw.split(/[,\s|]+/).map((x) => map[x] || x).indexOf(what) >= 0;
 }
 
 /* ---------- العرض ---------- */
@@ -294,9 +365,9 @@ function viewScores() {
 }
 
 function viewStudents() {
-  const isAdmin = S.user.role === 'أدمن';
+  const canAdd = can('students');
   let h = '<h2 class="sec">الطلبة</h2>';
-  if (isAdmin) {
+  if (canAdd) {
     h += '<div class="item"><div class="t">طالب جديد</div>' +
       '<input id="st-name" placeholder="اسم الطالب" style="margin-top:10px">' +
       '<input id="st-phone" placeholder="رقم واتساب ولي الأمر" inputmode="tel" style="margin-top:8px">' +
@@ -313,9 +384,14 @@ function viewStudents() {
   const list = students();
   if (!list.length) return h + '<div class="empty">مفيش طلبة لسه.</div>';
   list.forEach((s) => {
+    const sum = studentSummary(s);
     h += '<div class="item"><div class="row between"><div><div class="t">' + s.name +
          '</div><div class="s">' + groupName(s.group) + ' · كود ' + s.code + '</div></div>' +
-         '<span class="pill">' + (s.phone || 'مفيش رقم') + '</span></div></div>';
+         '<span class="pill">' + (s.phone || 'مفيش رقم') + '</span></div>' +
+         '<div class="s" style="margin-top:6px">حضور ' + sum.pct + '%' +
+         (sum.rows.length ? ' · متوسط ' + sum.avg + '%' : '') + '</div>' +
+         '<a class="btn primary" style="display:block;text-align:center;text-decoration:none;margin-top:8px" ' +
+         'target="_blank" rel="noopener" href="' + waLink(s) + '">ابعت النتيجة على واتساب</a></div>';
   });
   return h;
 }
@@ -333,10 +409,10 @@ function viewUsers() {
     '<input id="u-name" placeholder="اسم المساعد" style="margin-top:10px">' +
     '<input id="u-code" placeholder="كود الدخول (مثال: AHMED)" style="margin-top:8px">' +
     '<input id="u-pin" placeholder="رقم سري مبدئي" inputmode="numeric" style="margin-top:8px">' +
-    '<select class="sel" id="u-perms" style="margin-top:8px">' +
-      '<option value="attendance">غياب بس</option>' +
-      '<option value="scores">درجات بس</option>' +
-      '<option value="الاتنين">غياب ودرجات</option></select>' +
+    '<div class="s" style="margin-top:10px">الصلاحيات (اللي المساعد يقدر يعمله):</div>' +
+    '<label class="row" style="justify-content:flex-start;gap:8px;margin-top:6px"><input type="checkbox" class="u-perm" value="students"> الطلبة (إضافة وتعديل طالب ومجموعة)</label>' +
+    '<label class="row" style="justify-content:flex-start;gap:8px;margin-top:4px"><input type="checkbox" class="u-perm" value="attendance" checked> الغياب</label>' +
+    '<label class="row" style="justify-content:flex-start;gap:8px;margin-top:4px"><input type="checkbox" class="u-perm" value="scores"> الدرجات</label>' +
     '<button class="btn ghost" id="btn-add-user">إضافة المساعد</button></div>';
   ((S.data && S.data.users) || []).forEach((u) => {
     h += '<div class="item"><div class="row between"><div><div class="t">' + u.name +
@@ -350,10 +426,12 @@ function viewUsers() {
 }
 
 function permsLabel(p) {
-  if (p === 'attendance') return 'غياب بس';
-  if (p === 'scores') return 'درجات بس';
-  if (p === 'الاتنين') return 'غياب ودرجات';
-  return p || '';
+  const raw = String(p || '').trim();
+  if (!raw) return '';
+  if (raw === 'الاتنين') return 'غياب ودرجات';
+  const map = { attendance: 'غياب', scores: 'درجات', students: 'الطلبة', 'غياب': 'غياب', 'درجات': 'درجات', 'طلبة': 'الطلبة' };
+  const names = raw.split(/[,\s|]+/).map((x) => map[x] || x).filter(Boolean);
+  return names.join(' + ');
 }
 
 /* ---------- ربط الأحداث ---------- */
@@ -489,9 +567,10 @@ function bindView() {
       name: $('u-name').value.trim(),
       code: $('u-code').value.trim().toUpperCase(),
       pin: $('u-pin').value.trim(),
-      perms: $('u-perms').value
+      perms: Array.from(document.querySelectorAll('.u-perm')).filter((c) => c.checked).map((c) => c.value)
     };
     if (!payload.name || !payload.code || !payload.pin) return toast('كمّل البيانات');
+    if (!payload.perms.length) return toast('اختار صلاحية واحدة على الأقل');
     try {
       const r = await api('user.save', payload);
       if (r.ok) { toast('اتضاف المساعد'); refresh(); }
