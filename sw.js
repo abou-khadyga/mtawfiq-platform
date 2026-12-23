@@ -1,4 +1,4 @@
-const CACHE = 'mtawfiq-v2';
+const CACHE = 'mtawfiq-v3';
 const FILES = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
