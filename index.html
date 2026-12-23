@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>منصة محمد توفيق</title>
+<meta name="theme-color" content="#0f1b2d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- شاشة الدخول -->
+<section id="screen-login" class="screen active">
+  <div class="brand">
+    <div class="logo">م</div>
+    <h1>منصة محمد توفيق</h1>
+    <p class="muted">حضور ودرجات ومتابعة أولياء الأمور</p>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <button class="tab active" data-login="staff">المدرس / المساعد</button>
+      <button class="tab" data-login="parent">ولي الأمر</button>
+    </div>
+
+    <div id="login-staff">
+      <label>كود الدخول</label>
+      <input id="in-code" type="text" inputmode="text" autocomplete="username" placeholder="مثال: MT-1042">
+      <label>الرقم السري</label>
+      <input id="in-pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••">
+      <button class="btn primary" id="btn-login">دخول</button>
+      <p class="msg" id="login-msg"></p>
+    </div>
+
+    <div id="login-parent" class="hidden">
+      <label>كود الطالب</label>
+      <input id="in-student" type="text" inputmode="numeric" placeholder="٦ أرقام">
+      <button class="btn primary" id="btn-parent">اعرض بيانات ابني</button>
+      <p class="msg" id="parent-msg"></p>
+    </div>
+  </div>
+</section>
+
+<!-- تعيين رقم سري أول مرة -->
+<section id="screen-pin" class="screen">
+  <div class="brand small">
+    <h1>أول دخول</h1>
+    <p class="muted">اختار رقم سري تحبه — هتحتاجه في كل دخول.</p>
+  </div>
+  <div class="card">
+    <label>الرقم السري الجديد</label>
+    <input id="in-newpin" type="password" inputmode="numeric" placeholder="٤ أرقام على الأقل">
+    <label>تأكيد الرقم</label>
+    <input id="in-newpin2" type="password" inputmode="numeric">
+    <button class="btn primary" id="btn-setpin">حفظ وابدأ</button>
+    <p class="msg" id="pin-msg"></p>
+  </div>
+</section>
+
+<!-- التطبيق -->
+<section id="screen-app" class="screen">
+  <header class="topbar">
+    <div>
+      <div class="who" id="who">—</div>
+      <div class="sync" id="sync">جاهز</div>
+    </div>
+    <button class="icon" id="btn-logout" title="خروج">خروج</button>
+  </header>
+
+  <main id="view"></main>
+
+  <nav class="bottom" id="nav">
+    <button data-view="today" class="on">النهارده</button>
+    <button data-view="attendance">الحضور</button>
+    <button data-view="scores">الدرجات</button>
+    <button data-view="students">الطلبة</button>
+    <button data-view="users">الحسابات</button>
+  </nav>
+</section>
+
+<!-- صفحة ولي الأمر -->
+<section id="screen-card" class="screen">
+  <header class="topbar">
+    <div><div class="who">متابعة الطالب</div><div class="sync" id="card-sub">—</div></div>
+    <button class="icon" id="btn-back">رجوع</button>
+  </header>
+  <main id="card-view"></main>
+</section>
+
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
