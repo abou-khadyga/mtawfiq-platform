@@ -79,3 +79,29 @@ h2.sec{font-size:18px;margin:4px 2px 12px}
 .toast.show{opacity:1}
 .empty{text-align:center;color:var(--muted);font-size:14px;padding:26px 10px}
 .sel{width:100%;padding:13px;border-radius:12px;background:#0e1a2b;color:var(--txt);border:1px solid var(--line);font-family:inherit;font-size:16px}
+
+/* ---------- التقارير والكروت ---------- */
+.tabs2{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs2 button{flex:1;min-width:76px;padding:10px 8px;border-radius:11px;border:1px solid var(--line);
+  background:var(--card);color:var(--muted);font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.tabs2 button.on{background:var(--gold);color:#0f1b2d;border-color:var(--gold)}
+.cards{display:flex;flex-wrap:wrap;gap:10px}
+.pcard{width:calc(50% - 5px);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+.pcard .phead{font-size:11px;color:var(--gold);font-weight:700}
+.pcard .pname{font-size:15px;font-weight:800;margin-top:6px}
+.pcard .pcode{font-size:26px;font-weight:800;letter-spacing:3px;margin:6px 0;color:var(--gold)}
+.pcard .pgroup{font-size:12px;color:var(--muted)}
+.pcard .pnote{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5}
+.pcard .purl{font-size:9px;color:var(--muted);margin-top:6px;word-break:break-all}
+
+@media print{
+  body{background:#fff;color:#000}
+  .topbar,.bottom,.noprint,#toast{display:none !important}
+  main{padding:0}
+  .pcard{background:#fff;color:#000;border:1px dashed #444;width:calc(50% - 8px);page-break-inside:avoid}
+  .pcard .phead,.pcard .pcode{color:#000}
+  .pcard .pnote,.pcard .purl,.pcard .pgroup{color:#333}
+  .item,.stat div{background:#fff;color:#000;border-color:#bbb}
+  .pill{border:1px solid #999;background:#fff;color:#000}
+  h2.sec{color:#000}
+}

@@ -9,7 +9,9 @@ const S = {
   queue: JSON.parse(localStorage.getItem('tp_queue') || '[]'),
   view: 'today',
   group: '',
-  exam: ''
+  exam: '',
+  rep: { mode: 'student', student: '', group: '', cards: '' },
+  installPrompt: null
 };
 
 const $ = (id) => document.getElementById(id);
@@ -269,6 +271,7 @@ function render() {
   if (v === 'attendance') el.innerHTML = viewAttendance();
   if (v === 'scores') el.innerHTML = viewScores();
   if (v === 'students') el.innerHTML = viewStudents();
+  if (v === 'reports') el.innerHTML = viewReports();
   if (v === 'users') el.innerHTML = viewUsers();
   bindView();
 }
@@ -294,6 +297,14 @@ function viewToday() {
     h += '<div class="item"><div class="t">فيه ' + S.queue.length + ' عملية مستنية المزامنة</div>' +
          '<div class="s">هتترفع لوحدها أول ما النت يرجع.</div>' +
          '<button class="btn ghost" id="btn-flush">زامن دلوقتي</button></div>';
+  }
+  const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  if (!standalone) {
+    h += '<div class="item noprint"><div class="t">ثبّت التطبيق على الموبايل</div>' +
+      '<div class="s">أندرويد (كروم): من قائمة النقط اللي فوق ← «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».<br>' +
+      'آيفون (سفاري): زرار المشاركة ← «إضافة إلى الشاشة الرئيسية».<br>' +
+      'بعد التثبيت هيفتح زي أي تطبيق ويشتغل من غير نت.</div>' +
+      (S.installPrompt ? '<button class="btn ghost" id="btn-install">ثبّت دلوقتي</button>' : '') + '</div>';
   }
   return h;
 }
@@ -394,6 +405,247 @@ function viewStudents() {
          'target="_blank" rel="noopener" href="' + waLink(s) + '">ابعت النتيجة على واتساب</a></div>';
   });
   return h;
+}
+
+/* ---------- التقارير ---------- */
+
+function attOf(code) {
+  return ((S.data && S.data.attendance) || []).filter((a) => String(a.student) === String(code));
+}
+function sessionOf(code) {
+  return ((S.data && S.data.sessions) || []).filter((s) => String(s.code) === String(code))[0] || null;
+}
+function examRowsOf(code) {
+  const exams = (S.data && S.data.exams) || [];
+  return ((S.data && S.data.scores) || [])
+    .filter((x) => String(x.student) === String(code))
+    .map((x) => {
+      const e = exams.filter((y) => String(y.code) === String(x.exam))[0] || {};
+      return { title: e.title || '', date: e.date || '', score: Number(x.score || 0), max: Number(e.max || 0) };
+    })
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+}
+function avgPct(rows) {
+  const p = rows.filter((r) => r.max > 0).map((r) => (r.score / r.max) * 100);
+  return p.length ? Math.round(p.reduce((a, b) => a + b, 0) / p.length) : null;
+}
+function levelOf(avg) {
+  if (avg === null || avg === undefined) return '';
+  const cfg = (S.data && S.data.settings) || {};
+  if (avg >= Number(cfg['حد الممتاز'] || 85)) return 'ممتاز';
+  if (avg >= Number(cfg['حد جيد جدا'] || 75)) return 'جيد جدًا';
+  if (avg >= Number(cfg['حد جيد'] || 60)) return 'جيد';
+  return 'يحتاج متابعة';
+}
+function levelPill(level) {
+  const cls = level === 'ممتاز' || level === 'جيد جدًا' ? 'ok' : level === 'يحتاج متابعة' ? 'bad' : 'warn';
+  return '<span class="pill ' + cls + '">' + level + '</span>';
+}
+function attDetail(code) {
+  return attOf(code).map((a) => {
+    const s = sessionOf(a.session);
+    return { date: (s && s.date) || '', topic: (s && s.topic) || '', status: a.status };
+  }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+function rankOf(s) {
+  const mates = studentsOf(s.group).map((m) => ({ code: String(m.code), avg: avgPct(examRowsOf(m.code)) }))
+    .filter((x) => x.avg !== null).sort((a, b) => b.avg - a.avg);
+  const i = mates.findIndex((m) => m.code === String(s.code));
+  return i >= 0 ? { rank: i + 1, of: mates.length } : null;
+}
+
+function viewReports() {
+  const rep = S.rep;
+  let h = '<h2 class="sec">التقارير والطباعة</h2>';
+  h += '<div class="tabs2 noprint">' +
+    [['student', 'تقرير طالب'], ['group', 'تقرير مجموعة'], ['cards', 'كروت الأكواد'], ['export', 'تصدير']].map((m) =>
+      '<button data-rep="' + m[0] + '" class="' + (rep.mode === m[0] ? 'on' : '') + '">' + m[1] + '</button>').join('') + '</div>';
+  if (rep.mode === 'student') h += repStudent();
+  else if (rep.mode === 'group') h += repGroup();
+  else if (rep.mode === 'cards') h += repCards();
+  else h += repExport();
+  return h;
+}
+
+function repStudent() {
+  const list = students();
+  if (!list.length) return '<div class="empty">مفيش طلبة لسه.</div>';
+  if (!S.rep.student) S.rep.student = list[0].code;
+  const s = list.filter((x) => String(x.code) === String(S.rep.student))[0] || list[0];
+  const rows = examRowsOf(s.code);
+  const att = attDetail(s.code);
+  const present = att.filter((a) => a.status === 'حاضر' || a.status === 'متأخر').length;
+  const absent = att.filter((a) => a.status === 'غايب').length;
+  const pct = att.length ? Math.round((present / att.length) * 100) : 0;
+  const avg = avgPct(rows);
+  const level = levelOf(avg);
+  const rk = rankOf(s);
+  let h = '<select class="sel noprint" id="rep-student">' + list.map((x) =>
+    '<option value="' + x.code + '"' + (String(x.code) === String(s.code) ? ' selected' : '') + '>' +
+    x.name + ' — ' + x.code + '</option>').join('') + '</select>';
+  h += '<div class="item"><div class="t">' + s.name + '</div><div class="s">' + groupName(s.group) +
+    ' · كود ' + s.code + (s.parent ? ' · ولي الأمر: ' + s.parent : '') + '</div></div>';
+  h += '<div class="stat"><div><b>' + pct + '%</b><span>الحضور</span></div><div><b>' +
+    (avg === null ? '—' : avg + '%') + '</b><span>المتوسط</span></div></div>';
+  h += '<div class="item"><div class="row between"><span>المستوى</span>' +
+    (level ? levelPill(level) : '<span class="s">مفيش درجات</span>') + '</div>' +
+    '<div class="row between" style="margin-top:10px"><span>الترتيب في المجموعة</span><span>' +
+    (rk ? rk.rank + ' من ' + rk.of : '—') + '</span></div>' +
+    '<div class="row between" style="margin-top:10px"><span>الحضور والغياب</span><span>حضر ' + present +
+    ' · غاب ' + absent + '</span></div></div>';
+  h += '<div class="item"><div class="t" style="margin-bottom:8px">الدرجات</div>';
+  if (!rows.length) h += '<div class="empty">مفيش درجات لسه</div>';
+  rows.slice().reverse().forEach((r) => {
+    const p = r.max ? Math.round((r.score / r.max) * 100) : 0;
+    h += '<div class="row between" style="padding:7px 0;border-bottom:1px dashed var(--line)">' +
+      '<span>' + r.title + '<span style="display:block;font-size:11px;color:var(--muted)">' + r.date + '</span></span>' +
+      '<span>' + r.score + ' / ' + r.max + ' <b style="color:var(--gold)">' + p + '%</b></span></div>';
+  });
+  h += '</div>';
+  h += '<div class="item"><div class="t" style="margin-bottom:8px">سجل الحضور</div>';
+  if (!att.length) h += '<div class="empty">مفيش حصص مسجلة</div>';
+  att.slice(0, 12).forEach((a) => {
+    h += '<div class="row between" style="padding:6px 0;border-bottom:1px dashed var(--line)">' +
+      '<span>' + (a.date || '') + (a.topic ? ' — ' + a.topic : '') + '</span>' +
+      '<span class="pill ' + (a.status === 'غايب' ? 'bad' : a.status === 'متأخر' ? 'warn' : 'ok') + '">' + a.status + '</span></div>';
+  });
+  h += '</div>';
+  h += '<a class="btn primary noprint" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="' + waLink(s) + '">ابعت التقرير على واتساب</a>';
+  h += '<button class="btn ghost noprint" id="btn-print-rep">طباعة التقرير</button>';
+  return h;
+}
+
+function repGroup() {
+  const gs = groups();
+  if (!gs.length) return '<div class="empty">مفيش مجموعات لسه.</div>';
+  if (!S.rep.group) S.rep.group = gs[0].code;
+  const g = gs.filter((x) => String(x.code) === String(S.rep.group))[0] || gs[0];
+  const list = studentsOf(g.code);
+  const sess = ((S.data && S.data.sessions) || []).filter((s) => String(s.group) === String(g.code));
+  const rows = list.map((s) => {
+    const a = attDetail(s.code);
+    const pres = a.filter((x) => x.status !== 'غايب').length;
+    const ex = examRowsOf(s.code);
+    const avg = avgPct(ex);
+    return { s: s, n: a.length, pres: pres, ab: a.length - pres, pct: a.length ? Math.round((pres / a.length) * 100) : 0, avg: avg, level: levelOf(avg) };
+  });
+  const totAtt = rows.reduce((t, r) => t + r.n, 0);
+  const totPres = rows.reduce((t, r) => t + r.pres, 0);
+  const gPct = totAtt ? Math.round((totPres / totAtt) * 100) : 0;
+  const avgs = rows.filter((r) => r.avg !== null);
+  const gAvg = avgs.length ? Math.round(avgs.reduce((t, r) => t + r.avg, 0) / avgs.length) : null;
+  const ranked = avgs.slice().sort((a, b) => b.avg - a.avg);
+  const weak = rows.filter((r) => (r.avg !== null && r.avg < 60) || (r.avg === null && r.n > 0 && r.pct < 70));
+
+  let h = '<select class="sel noprint" id="rep-group">' + gs.map((x) =>
+    '<option value="' + x.code + '"' + (String(x.code) === String(g.code) ? ' selected' : '') + '>' + x.name + '</option>').join('') + '</select>';
+  h += '<div class="item"><div class="t">' + g.name + '</div><div class="s">' +
+    (g.day ? g.day + ' · ' : '') + (g.time ? g.time + ' · ' : '') + sess.length + ' حصة مسجلة</div></div>';
+  h += '<div class="stat"><div><b>' + list.length + '</b><span>طالب</span></div><div><b>' + gPct + '%</b><span>حضور المجموعة</span></div></div>';
+  h += '<div class="item"><div class="row between"><span>متوسط درجات المجموعة</span><span>' +
+    (gAvg === null ? '—' : gAvg + '%') + '</span></div>' +
+    '<div class="row between" style="margin-top:10px"><span>عدد الطلبة اللي عندهم درجات</span><span>' + avgs.length + '</span></div></div>';
+
+  h += '<div class="item"><div class="t" style="margin-bottom:8px">ترتيب المجموعة</div>';
+  if (!ranked.length) h += '<div class="empty">مفيش درجات لسه</div>';
+  ranked.forEach((r, i) => {
+    h += '<div class="row between" style="padding:7px 0;border-bottom:1px dashed var(--line)">' +
+      '<span>' + (i + 1) + '. ' + r.s.name + '</span><span>' + r.avg + '% ' + levelPill(r.level) + '</span></div>';
+  });
+  h += '</div>';
+
+  h += '<div class="item"><div class="t" style="margin-bottom:8px">متابعة الحضور</div>' +
+    '<div class="s" style="margin-bottom:6px">' + (weak.length ? weak.length + ' طالب محتاجين متابعة' : 'كل الطلبة تمام') + '</div>';
+  weak.forEach((r) => {
+    h += '<div class="row between" style="padding:6px 0;border-bottom:1px dashed var(--line)">' +
+      '<span>' + r.s.name + '</span><span class="pill bad">حضور ' + r.pct + '%' +
+      (r.avg !== null ? ' · متوسط ' + r.avg + '%' : '') + '</span></div>';
+  });
+  h += '</div>';
+  h += '<button class="btn ghost noprint" id="btn-print-rep">طباعة التقرير</button>';
+  return h;
+}
+
+function repCards() {
+  const gs = groups();
+  if (!gs.length) return '<div class="empty">مفيش مجموعات لسه.</div>';
+  if (!S.rep.cards) S.rep.cards = gs[0].code;
+  const g = gs.filter((x) => String(x.code) === String(S.rep.cards))[0] || gs[0];
+  const list = studentsOf(g.code);
+  const cfg = (S.data && S.data.settings) || {};
+  const url = location.origin + location.pathname;
+  let h = '<select class="sel noprint" id="rep-cards-group">' + gs.map((x) =>
+    '<option value="' + x.code + '"' + (String(x.code) === String(g.code) ? ' selected' : '') + '>' + x.name + '</option>').join('') + '</select>';
+  if (!list.length) return h + '<div class="empty">المجموعة دي مفيهاش طلبة.</div>';
+  h += '<button class="btn primary noprint" id="btn-print-cards">طباعة كروت ' + list.length + ' طالب</button>';
+  h += '<div class="cards">';
+  list.forEach((s) => {
+    h += '<div class="pcard"><div class="phead">' + (cfg['اسم المنصة'] || 'منصة المتابعة') + '</div>' +
+      '<div class="pname">' + s.name + '</div>' +
+      '<div class="pcode">' + s.code + '</div>' +
+      '<div class="pgroup">' + g.name + '</div>' +
+      '<div class="pnote">افتح لينك المنصة، اختار «ولي الأمر»، واكتب الكود ده</div>' +
+      '<div class="purl">' + url + '</div></div>';
+  });
+  h += '</div>';
+  return h;
+}
+
+function repExport() {
+  const n = {
+    st: students().length,
+    at: ((S.data && S.data.attendance) || []).length,
+    sc: ((S.data && S.data.scores) || []).length
+  };
+  let h = '<div class="item"><div class="t">تصدير البيانات</div><div class="s">ملفات CSV تفتح على Excel وأي برنامج جداول. بتتولد من البيانات المحفوظة على الجهاز، فبتشتغل حتى من غير نت.</div></div>';
+  h += '<button class="btn ghost" data-export="students">تصدير الطلبة (' + n.st + ')</button>';
+  h += '<button class="btn ghost" data-export="attendance">تصدير الحضور (' + n.at + ')</button>';
+  h += '<button class="btn ghost" data-export="scores">تصدير الدرجات (' + n.sc + ')</button>';
+  h += '<div class="item" style="margin-top:14px"><div class="s">آخر تحديث للبيانات من السيرفر: ' +
+    (((S.data && S.data.serverTime) || '—')) + '</div></div>';
+  return h;
+}
+
+function csvCell(v) { return '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"'; }
+function csvText(rows) { return '\ufeff' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n'); }
+function downloadFile(name, text) {
+  const b = new Blob([text], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+function exportData(kind) {
+  if (kind === 'students') {
+    const rows = [['كود الطالب', 'الاسم', 'الصف', 'المجموعة', 'رقم ولي الأمر', 'اسم ولي الأمر', 'الحالة', 'نسبة الحضور', 'المتوسط']];
+    students().forEach((s) => {
+      const a = attDetail(s.code);
+      const pres = a.filter((x) => x.status !== 'غايب').length;
+      const avg = avgPct(examRowsOf(s.code));
+      rows.push([s.code, s.name, s.grade || '', groupName(s.group), s.phone || '', s.parent || '', s.status || '',
+        a.length ? Math.round((pres / a.length) * 100) + '%' : '', avg === null ? '' : avg + '%']);
+    });
+    downloadFile('الطلبة-' + today() + '.csv', csvText(rows));
+  } else if (kind === 'attendance') {
+    const rows = [['التاريخ', 'المجموعة', 'الطالب', 'كود الطالب', 'الحالة', 'الموضوع']];
+    ((S.data && S.data.attendance) || []).forEach((a) => {
+      const s = sessionOf(a.session);
+      const st = students().filter((x) => String(x.code) === String(a.student))[0] || {};
+      rows.push([(s && s.date) || '', groupName(s && s.group) || '', st.name || '', a.student, a.status, (s && s.topic) || '']);
+    });
+    downloadFile('الحضور-' + today() + '.csv', csvText(rows));
+  } else if (kind === 'scores') {
+    const rows = [['التاريخ', 'الامتحان', 'المجموعة', 'الطالب', 'كود الطالب', 'الدرجة', 'من']];
+    ((S.data && S.data.scores) || []).forEach((x) => {
+      const e = ((S.data.exams) || []).filter((y) => String(y.code) === String(x.exam))[0] || {};
+      const st = students().filter((y) => String(y.code) === String(x.student))[0] || {};
+      rows.push([e.date || '', e.title || '', groupName(e.group) || '', st.name || '', x.student, x.score, e.max || '']);
+    });
+    downloadFile('الدرجات-' + today() + '.csv', csvText(rows));
+  }
+  toast('اتصدّر الملف — تلاقيه في التنزيلات');
 }
 
 function viewUsers() {
@@ -591,6 +843,32 @@ function bindView() {
 
   const flushBtn = $('btn-flush');
   if (flushBtn) flushBtn.onclick = flush;
+
+  document.querySelectorAll('[data-rep]').forEach((b) => {
+    b.onclick = () => { S.rep.mode = b.dataset.rep; render(); };
+  });
+  const rs = $('rep-student');
+  if (rs) rs.onchange = () => { S.rep.student = rs.value; render(); };
+  const rg = $('rep-group');
+  if (rg) rg.onchange = () => { S.rep.group = rg.value; render(); };
+  const rc = $('rep-cards-group');
+  if (rc) rc.onchange = () => { S.rep.cards = rc.value; render(); };
+  const pr = $('btn-print-rep');
+  if (pr) pr.onclick = () => window.print();
+  const pc = $('btn-print-cards');
+  if (pc) pc.onclick = () => window.print();
+  document.querySelectorAll('[data-export]').forEach((b) => {
+    b.onclick = () => exportData(b.dataset.export);
+  });
+  const inst = $('btn-install');
+  if (inst) inst.onclick = async () => {
+    if (!S.installPrompt) return toast('من قائمة المتصفح: تثبيت التطبيق');
+    S.installPrompt.prompt();
+    const r = await S.installPrompt.userChoice;
+    if (r && r.outcome === 'accepted') toast('اتثبت التطبيق');
+    S.installPrompt = null;
+    render();
+  };
 }
 
 /* ---------- ولي الأمر ---------- */
@@ -673,6 +951,8 @@ document.querySelectorAll('[data-login]').forEach((b) => {
 document.querySelectorAll('.bottom button').forEach((b) => {
   b.onclick = () => { S.view = b.dataset.view; render(); };
 });
+
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.installPrompt = e; });
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
