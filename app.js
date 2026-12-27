@@ -125,6 +125,16 @@ async function login() {
       enterApp();
     } else if (r.needPin) {
       S.pendingCode = code;
+      const gate = $('pin-gate');
+      if (gate) gate.style.display = r.gate ? '' : 'none';
+      if (r.gate) {
+        $('in-gate').value = '';
+        const note = $('pin-gate-note');
+        if (note) note.textContent = r.deadline
+          ? 'مطلوب مرة واحدة بس قبل ' + r.deadline.slice(0, 10)
+          : '';
+        setTimeout(function () { $('in-gate').focus(); }, 50);
+      }
       show('screen-pin');
     } else {
       $('login-msg').textContent = r.error || 'مش عارف أدخلك';
@@ -140,7 +150,9 @@ async function setPin() {
   if (p1.length < 4) return ($('pin-msg').textContent = '٤ أرقام على الأقل');
   if (p1 !== p2) return ($('pin-msg').textContent = 'الرقمين مش زي بعض');
   try {
-    const r = await api('pin.claim', { code: S.pendingCode, pin: p1 }, false);
+    const gateEl = $('in-gate');
+    const gate = gateEl ? gateEl.value.trim() : '';
+    const r = await api('pin.claim', { code: S.pendingCode, pin: p1, gate: gate }, false);
     if (r.ok) {
       S.token = r.token; S.user = r.user;
       localStorage.setItem('tp_token', r.token);
