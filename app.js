@@ -1,6 +1,6 @@
 /* منصة محمد توفيق — واجهة المدرس وولي الأمر (PWA أوفلاين) */
 
-const API = 'https://script.google.com/macros/s/AKfycby7-O3_TAvID_0zAapv2ST4fWvd09xNXv88mJ3zZc1sme8mSa4S5pE8GSKKTEbt3V9c/exec';
+const API = 'https://script.google.com/macros/s/AKfycbx3f8Flt7qr24gKWvFLe9SzkckDWrDqJRqWvqfS3cOGBX_ysl3r6XDYfiMDorkrem7hNA/exec';
 
 const S = {
   token: localStorage.getItem('tp_token') || '',
